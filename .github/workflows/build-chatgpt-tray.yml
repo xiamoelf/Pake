@@ -1,0 +1,65 @@
+name: Build ChatGPT with system tray
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-x64:
+    name: Build Windows x64 MSI and EXE
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Pake CLI 3.22.0
+        shell: pwsh
+        run: npm install --global pake-cli@3.22.0
+
+      - name: Build ChatGPT with tray behavior
+        shell: pwsh
+        run: |
+          pake --version
+          pake "https://chatgpt.com/" `
+            --name "ChatGPT" `
+            --app-version "1.0.1" `
+            --targets "x64" `
+            --show-system-tray `
+            --hide-on-close "true" `
+            --keep-binary
+
+      - name: Verify build outputs
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem -Path . -Filter *.msi -Recurse -File |
+            Where-Object { $_.FullName -notmatch '\\node_modules\\' }
+          $exe = Get-ChildItem -Path . -Filter ChatGPT.exe -Recurse -File |
+            Where-Object { $_.FullName -notmatch '\\node_modules\\' }
+
+          if (-not $msi) { throw 'Build did not produce an MSI installer.' }
+          if (-not $exe) { throw 'Build did not produce ChatGPT.exe.' }
+
+          Write-Host 'MSI files:'
+          $msi | ForEach-Object { Write-Host $_.FullName }
+          Write-Host 'Standalone EXE:'
+          $exe | ForEach-Object { Write-Host $_.FullName }
+
+      - name: Upload MSI and standalone EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-Tray-Windows-x64
+          path: |
+            **/*.msi
+            **/ChatGPT.exe
+          if-no-files-found: error
+          retention-days: 7
